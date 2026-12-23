@@ -1,0 +1,52 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meeting-room-booking"
+version = "1.0.0"
+description = "Backend-сервис бронирования переговорок"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30,<1.0",
+    "sqlalchemy>=2.0,<2.2",
+    "asyncpg>=0.29,<1.0",
+    "alembic>=1.13,<2.0",
+    "pydantic>=2.7,<3.0",
+    "pydantic-settings>=2.3,<3.0",
+    "httpx>=0.27,<1.0",
+    "greenlet>=3.0,<4.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "aiosqlite>=0.20,<1.0",
+    "pytest>=8.0,<10.0",
+    "pytest-asyncio>=0.24,<2.0",
+    "ruff>=0.6,<1.0",
+]
+
+[tool.setuptools.packages.find]
+include = ["src*"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+pythonpath = ["."]
+# Plain `pytest` runs only the project's own tests. The black-box
+# acceptance suite in tests/acceptance/ needs a live server and is
+# run explicitly as documented in README.md.
+testpaths = [
+    "tests/test_calendar_client.py",
+    "tests/test_own_integration.py",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+# tests/acceptance/ и tests/conftest.py — выданный комплектом набор
+# тестов, не наш код; его не форматируем и не трогаем линтером.
+extend-exclude = ["tests/acceptance", "tests/conftest.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP"]
