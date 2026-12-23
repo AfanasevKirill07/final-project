@@ -1,0 +1,67 @@
+# Поднимает одной командой: docker compose up
+# Значения с :- — локальные dev-умолчания только для запуска на машине
+# разработчика; в боевом окружении всё переопределяется из .env
+# (см. .env.example). Настоящих секретов в репозитории нет.
+
+services:
+  db:
+    image: postgres:16.4-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-booking}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-booking-dev}
+      POSTGRES_DB: ${POSTGRES_DB:-booking}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  calendar-stub:
+    build:
+      context: .
+      dockerfile: stub_calendar/Dockerfile
+    ports:
+      - "${CALENDAR_STUB_PORT:-9000}:9000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:9000/control/mode', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-booking}:${POSTGRES_PASSWORD:-booking-dev}@db:5432/${POSTGRES_DB:-booking}
+      # В compose-контуре календарь — всегда заглушка соседнего сервиса.
+      CALENDAR_BASE_URL: http://calendar-stub:9000
+      AUTH_SECRET_KEY: ${AUTH_SECRET_KEY:-dev-only-secret-change-me}
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      calendar-stub:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=2)"
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+
+volumes:
+  pgdata:
