@@ -69,6 +69,13 @@ paths:
             type: [boolean, "null"]
             default: null
           description: Фильтр по признаку активности. Без параметра возвращаются все.
+        - name: equipment
+          in: query
+          required: false
+          description: Расширение. Только переговорки с указанным оборудованием.
+          schema:
+            $ref: "#/components/schemas/EquipmentCode"
+            default: null
       responses:
         "200":
           description: Страница списка переговорок
@@ -334,6 +341,113 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
 
+  /resources/{resource_id}/equipment:
+    get:
+      tags: [equipment]
+      operationId: listResourceEquipment
+      summary: Оборудование переговорки
+      description: Расширение. Список оборудования, назначенного переговорке.
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      responses:
+        "200":
+          description: Список оборудования переговорки
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentListResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+    post:
+      tags: [equipment]
+      operationId: assignResourceEquipment
+      summary: Назначить оборудование переговорке
+      description: |
+        Расширение. Доступно только администратору.
+        Повторное назначение того же оборудования той же переговорке — 409
+        EQUIPMENT_ALREADY_ASSIGNED.
+      parameters:
+        - $ref: "#/components/parameters/ResourceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssignEquipmentRequest"
+      responses:
+        "201":
+          description: Оборудование назначено
+          headers:
+            Location:
+              description: URL назначенного оборудования
+              schema:
+                type: string
+                format: uri-reference
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EquipmentAssignment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+
+  /resources/{resource_id}/equipment/{equipment}:
+    parameters:
+      - $ref: "#/components/parameters/ResourceId"
+      - $ref: "#/components/parameters/EquipmentCodeParam"
+    delete:
+      tags: [equipment]
+      operationId: removeResourceEquipment
+      summary: Снять оборудование с переговорки
+      description: |
+        Расширение. Доступно только администратору. Если оборудование
+        требуют будущие активные брони этой переговорки — 409 EQUIPMENT_IN_USE.
+      responses:
+        "204":
+          description: Оборудование снято
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+
+  /bookings/{booking_id}/required-equipment:
+    parameters:
+      - $ref: "#/components/parameters/BookingId"
+    get:
+      tags: [equipment]
+      operationId: getBookingRequiredEquipment
+      summary: Требуемое оборудование брони
+      description: |
+        Расширение. Оборудование, которое бронь требует от переговорки.
+        Доступно владельцу брони или администратору.
+      responses:
+        "200":
+          description: Список требуемого оборудования
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RequiredEquipmentResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /health:
     get:
       tags: [system]
@@ -496,6 +610,15 @@ components:
           type: [string, "null"]
           maxLength: 500
           default: null
+        required_equipment:
+          type: array
+          items:
+            $ref: "#/components/schemas/EquipmentCode"
+          default: []
+          description: |
+            Расширение. Оборудование, которое должно быть у переговорки.
+            Если какого-то вида оборудования у переговорки нет, создание
+            брони завершается 409 EQUIPMENT_UNAVAILABLE.
       examples:
         - resource_id: 1
           starts_at: "2026-09-01T10:00:00+03:00"
@@ -547,6 +670,60 @@ components:
             $ref: "#/components/schemas/Booking"
         pagination:
           $ref: "#/components/schemas/Pagination"
+
+    EquipmentCode:
+      type: string
+      enum: [projector, whiteboard, video_conference, screen, flipchart]
+      description: Вид оборудования переговорки (расширение).
+
+    AssignEquipmentRequest:
+      type: object
+      required: [equipment]
+      properties:
+        equipment:
+          $ref: "#/components/schemas/EquipmentCode"
+      examples:
+        - equipment: "projector"
+
+    EquipmentAssignment:
+      type: object
+      required: [id, resource_id, equipment, created_at]
+      properties:
+        id:
+          type: integer
+          format: int64
+        resource_id:
+          type: integer
+          format: int64
+        equipment:
+          $ref: "#/components/schemas/EquipmentCode"
+        created_at:
+          type: string
+          format: date-time
+
+    EquipmentListResponse:
+      type: object
+      required: [resource_id, equipment]
+      properties:
+        resource_id:
+          type: integer
+          format: int64
+        equipment:
+          type: array
+          items:
+            $ref: "#/components/schemas/EquipmentAssignment"
+
+    RequiredEquipmentResponse:
+      type: object
+      required: [booking_id, required_equipment]
+      properties:
+        booking_id:
+          type: integer
+          format: int64
+        required_equipment:
+          type: array
+          items:
+            $ref: "#/components/schemas/EquipmentCode"
 
     AvailabilityResponse:
       type: object
